@@ -4,6 +4,9 @@
 
 :root {
   --bg: #f9fafb;
+  /* ── Add inside :root, after --r: 10px; ── */
+--bg2: #f3f4f6;
+--teal: #0d9488;
   --surface: #ffffff;
   --border: #e5e7eb;
   --border2: #d1d5db;
@@ -20,6 +23,26 @@
   --font: 'Geist', sans-serif;
   --mono: 'Geist Mono', monospace;
   --r: 10px;
+}
+
+/* ── Add anywhere after :root, e.g. after the body block ── */
+textarea {
+  font-family: var(--font);
+  font-size: 13px;
+  color: var(--text);
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px 10px;
+  resize: vertical;
+  line-height: 1.6;
+  caret-color: var(--text);
+  outline: none;
+}
+textarea:focus {
+  border-color: var(--blue);
+  background: var(--surface);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
 }
 
 html, body, #root { height: 100%; }
@@ -1034,3 +1057,66 @@ body {
 
 .doctor-stat-val   { font-size: 18px; font-weight: 700; color: var(--text); font-family: var(--mono); }
 .doctor-stat-label { font-size: 10px; color: var(--text3); text-transform: uppercase; letter-spacing: 0.05em; }
+
+/* ── MISSING VARIABLES FIX ──────────────────────────────────────────────────── */
+:root {
+  --teal: #0d9488;
+  --teal-light: #f0fdfa;
+  --surface2: #f3f4f6;
+}
+
+/* ── SOAP PANEL ─────────────────────────────────────────────────────────────── */
+.soap-panel { display: flex; flex-direction: column; gap: 14px; }
+.soap-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 4px; }
+.soap-title { font-size: 15px; font-weight: 700; color: var(--text); }
+.soap-action-btn { padding: 6px 14px; border-radius: 7px; border: 1px solid var(--border); background: var(--surface2); color: var(--text2); font-family: var(--font); font-size: 12px; font-weight: 500; cursor: pointer; transition: all 0.15s; }
+.soap-action-btn:hover { background: var(--bg); color: var(--text); }
+.soap-action-btn-print { background: var(--blue-light); border-color: #bfdbfe; color: var(--blue); }
+.soap-action-btn-print:hover { background: #dbeafe; }
+.soap-patient-bar { display: flex; align-items: center; gap: 12px; background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 12px 16px; }
+.soap-patient-avatar { width: 38px; height: 38px; border-radius: 50%; background: linear-gradient(135deg, var(--green), #059669); color: #fff; font-size: 16px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.soap-sections { display: flex; flex-direction: column; gap: 10px; }
+.soap-section { border-radius: 10px; border: 1px solid; padding: 16px; }
+.soap-section-header { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 10px; }
+.soap-section-text { font-size: 14px; line-height: 1.75; color: var(--text); }
+.soap-no-soap { padding: 24px; background: var(--bg); border-radius: 10px; border: 1px dashed var(--border2); text-align: center; }
+.soap-card-section { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+.soap-card-danger { background: var(--red-light); border-color: #fecaca; }
+.soap-card-warn { background: #fffbeb; border-color: #fde68a; }
+.soap-card-title { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text2); margin-bottom: 10px; }
+.soap-list { list-style: none; display: flex; flex-direction: column; gap: 5px; font-size: 13px; color: var(--text2); }
+.soap-list li::before { content: "· "; color: var(--text3); }
+.soap-list-danger { color: var(--red); }
+.soap-list-danger li::before { content: "⚠ "; }
+.soap-list-warn { color: var(--amber); }
+.soap-list-warn li::before { content: "⚡ "; }
+.icd-badge { display: inline-flex; align-items: center; font-family: var(--mono); font-size: 12px; color: var(--blue); background: var(--blue-light); border: 1px solid #bfdbfe; border-radius: 6px; padding: 4px 10px; line-height: 1.5; }
+
+/* ── ANALYTICS ──────────────────────────────────────────────────────────────── */
+.analytics-kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 20px; }
+@media (max-width: 640px) { .analytics-kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+.analytics-kpi { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; }
+.analytics-kpi-icon { width: 38px; height: 38px; border-radius: 9px; display: flex; align-items: center; justify-content: center; font-size: 18px; }
+.analytics-kpi-val { font-size: 26px; font-weight: 800; font-family: var(--mono); line-height: 1; }
+.analytics-kpi-label { font-size: 11px; color: var(--text3); text-transform: uppercase; letter-spacing: 0.06em; font-weight: 500; }
+.analytics-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 20px; margin-bottom: 16px; }
+.analytics-card-title { font-size: 13px; font-weight: 700; color: var(--text); margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+.bar-chart { display: flex; align-items: flex-end; gap: 4px; height: 100px; padding-top: 8px; }
+.bar-col { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; height: 100%; }
+.bar-wrap { flex: 1; width: 100%; display: flex; align-items: flex-end; }
+.bar-fill { width: 100%; border-radius: 4px 4px 0 0; min-height: 2px; transition: height 0.3s ease; opacity: 0.85; }
+.bar-label { font-size: 9px; color: var(--text3); font-family: var(--mono); }
+.diag-row { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+.diag-name { width: 180px; flex-shrink: 0; color: var(--text2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.diag-bar-wrap { flex: 1; height: 8px; background: var(--border); border-radius: 4px; overflow: hidden; }
+.diag-bar-fill { height: 100%; background: var(--green); border-radius: 4px; transition: width 0.4s ease; }
+.diag-count { font-family: var(--mono); font-size: 12px; font-weight: 600; color: var(--text); width: 28px; text-align: right; }
+
+/* ── RESPONSIVE ─────────────────────────────────────────────────────────────── */
+@media (max-width: 560px) {
+  .soap-patient-bar { flex-direction: column; align-items: flex-start; }
+  .soap-header { flex-direction: column; gap: 10px; }
+  .diag-name { width: 100px; }
+  .tabs { overflow-x: auto; }
+  .tab { flex: none; padding: 12px 10px; font-size: 11px; }
+}

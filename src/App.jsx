@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import RecordingPanel from "./components/RecordingPanel";
 import TranscriptPanel from "./components/TranscriptPanel";
 import FHIRPanel from "./components/FHIRPanel";
+import SOAPPanel from "./components/SOAPPanel";
 import Header from "./components/Header";
 import LandingPage from "./components/LandingPage";
 import PatientHistory from "./components/PatientHistory";
@@ -14,11 +15,10 @@ import { supabase } from "./services/supabase";
 import "./styles/global.css";
 
 export default function App() {
-  // ── Auth & role state ──────────────────────────────────────────────────────
-  const [user, setUser]             = useState(null);
-  const [role, setRole]             = useState(null);   // 'doctor' | 'admin' | null
+  const [user, setUser]               = useState(null);
+  const [role, setRole]               = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
-  const [hospitalName, setHospitalName] = useState(null); // linked hospital name
+  const [hospitalName, setHospitalName] = useState(null);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
@@ -31,7 +31,7 @@ export default function App() {
       const u = session?.user ?? null;
       setUser(u);
       if (u) loadProfile(u.id);
-      else { setRole(null); setAuthLoading(false); }
+      else { setRole(null); setHospitalName(null); setAuthLoading(false); }
     });
     return () => subscription.unsubscribe();
   }, []);
@@ -39,7 +39,6 @@ export default function App() {
   const loadProfile = async (uid) => {
     const { data } = await supabase.from("profiles").select("role").eq("id", uid).single();
     setRole(data?.role ?? "doctor");
-    // Also check hospital link
     const { data: link } = await supabase
       .from("doctor_hospital_links")
       .select("hospitals(hospital_name)")
@@ -49,55 +48,68 @@ export default function App() {
     setAuthLoading(false);
   };
 
-  // ── Doctor app state ───────────────────────────────────────────────────────
-  const [phase, setPhase]               = useState("idle");
-  const [transcript, setTranscript]     = useState("");
+  const [phase, setPhase]             = useState("idle");
+  const [transcript, setTranscript]   = useState("");
   const [clinicalData, setClinicalData] = useState(null);
-  const [fhirBundle, setFhirBundle]     = useState(null);
-  const [activeTab, setActiveTab]       = useState("transcript");
-  const [error, setError]               = useState(null);
+  const [fhirBundle, setFhirBundle]   = useState(null);
+  const [activeTab, setActiveTab]     = useState("transcript");
+  const [error, setError]             = useState(null);
   const [processingStep, setProcessingStep] = useState("");
-  const [apiKey]                        = useState(import.meta.env.VITE_GROQ_API_KEY);
-  const [showHistory, setShowHistory]   = useState(false);
+  const [apiKey]                      = useState(import.meta.env.VITE_GROQ_API_KEY);
+  const [showHistory, setShowHistory] = useState(false);
   const [showLinkHospital, setShowLinkHospital] = useState(false);
   const [sessionSavedAt, setSessionSavedAt] = useState(null);
-  const [patientInfo, setPatientInfo]   = useState({ patientId: "", patientName: "", language: { label: "Hindi", code: "hi" } });
+  // ── NEW: track the saved session row ID so SOAPPanel can write back ──────
+  const [sessionId, setSessionId]     = useState(null);
+  const [patientInfo, setPatientInfo] = useState({
+    patientId: "", patientName: "", language: { label: "Hindi", code: "hi" },
+  });
 
-  // ── Doctor handlers ────────────────────────────────────────────────────────
   const handleStartRecording = () => {
     setPhase("recording");
-    setTranscript(""); setClinicalData(null); setFhirBundle(null); setError(null);
+    setTranscript(""); setClinicalData(null); setFhirBundle(null);
+    setError(null); setSessionId(null);
   };
 
   const handleStopRecording = async (audioBlob) => {
     setPhase("processing");
-    setProcessingStep("Transcribing audio with Whisper...");
+    setProcessingStep("Transcribing audio with Whisper large-v3...");
     try {
       const text = await transcribeAudio(audioBlob, apiKey, patientInfo.language?.code || "hi");
       setTranscript(text);
-      setProcessingStep("Extracting clinical entities with Qwen3-32B...");
 
+      setProcessingStep("Extracting clinical entities & building SOAP note...");
       const entities = await extractClinicalEntities(text, apiKey, patientInfo.language?.label || "Hindi");
       setClinicalData(entities);
-      setProcessingStep("Generating FHIR R4 bundle...");
 
+      setProcessingStep("Generating FHIR R4 bundle...");
       const bundle = buildFHIRBundle(entities);
       setFhirBundle(bundle);
 
-      setProcessingStep("Saving session log...");
-      const { error: dbError } = await supabase.from("session_logs").insert({
-        user_id: user.id,
-        patient_id: patientInfo.patientId.trim(),
-        patient_name: patientInfo.patientName.trim(),
-        transcript: text,
-        clinical_data: entities,
-        fhir_bundle: bundle,
-      });
-      if (dbError) console.error("Failed to save log:", dbError.message);
-      else setSessionSavedAt(Date.now());
+      setProcessingStep("Saving session to database...");
+      const { data: inserted, error: dbError } = await supabase
+        .from("session_logs")
+        .insert({
+          user_id:       user.id,
+          patient_id:    patientInfo.patientId.trim(),
+          patient_name:  patientInfo.patientName.trim(),
+          transcript:    text,
+          clinical_data: entities,
+          fhir_bundle:   bundle,
+        })
+        .select("id")
+        .single();
+
+      if (dbError) {
+        console.error("Failed to save log:", dbError.message);
+      } else {
+        // Store the row id so SOAPPanel can update it later
+        setSessionId(inserted.id);
+        setSessionSavedAt(Date.now());
+      }
 
       setPhase("done");
-      setActiveTab("transcript");
+      setActiveTab("soap");
     } catch (err) {
       setError(err.message);
       setPhase("idle");
@@ -107,11 +119,10 @@ export default function App() {
   const handleReset = () => {
     setPhase("idle");
     setTranscript(""); setClinicalData(null); setFhirBundle(null);
-    setError(null); setProcessingStep(""); setSessionSavedAt(null);
+    setError(null); setProcessingStep(""); setSessionSavedAt(null); setSessionId(null);
     setPatientInfo({ patientId: "", patientName: "", language: { label: "Hindi", code: "hi" } });
   };
 
-  // ── Render guards ──────────────────────────────────────────────────────────
   if (authLoading) {
     return (
       <div className="app">
@@ -125,13 +136,16 @@ export default function App() {
     );
   }
 
-  // Not logged in — show landing
   if (!user) return <div className="app"><LandingPage /></div>;
-
-  // Admin dashboard
   if (role === "admin") return <div className="app"><AdminDashboard user={user} /></div>;
 
-  // ── Doctor app ─────────────────────────────────────────────────────────────
+  const TABS = [
+    { id: "transcript", label: "📝 Transcript" },
+    { id: "soap",       label: "🩺 SOAP Note",   dot: !!clinicalData },
+    { id: "clinical",   label: "📋 Clinical",     dot: !!clinicalData },
+    { id: "fhir",       label: "⚕️ FHIR Bundle",  dot: !!fhirBundle },
+  ];
+
   return (
     <div className="app">
       <Header
@@ -143,14 +157,13 @@ export default function App() {
         hospitalName={hospitalName}
       />
 
-      {showHistory && <PatientHistory onClose={() => setShowHistory(false)} />}
+      {showHistory && (
+        <PatientHistory userId={user.id} onClose={() => setShowHistory(false)} />
+      )}
       {showLinkHospital && (
         <LinkHospital
           user={user}
-          onClose={() => {
-            setShowLinkHospital(false);
-            loadProfile(user.id); // refresh hospital name in header
-          }}
+          onClose={() => { setShowLinkHospital(false); loadProfile(user.id); }}
         />
       )}
 
@@ -165,37 +178,47 @@ export default function App() {
           onPatientChange={setPatientInfo}
         />
 
-        {/* Current session results */}
         {(transcript || phase === "processing") && (
           <div className="results">
             <div className="tabs">
-              {["transcript", "clinical", "fhir"].map((tab) => (
-                <button key={tab}
-                  className={`tab ${activeTab === tab ? "active" : ""}`}
-                  onClick={() => setActiveTab(tab)}
+              {TABS.map(({ id, label, dot }) => (
+                <button
+                  key={id}
+                  className={`tab ${activeTab === id ? "active" : ""}`}
+                  onClick={() => setActiveTab(id)}
                 >
-                  {tab === "transcript" && "📝 Transcript"}
-                  {tab === "clinical"   && "🩺 Clinical Notes"}
-                  {tab === "fhir"       && "⚕️ FHIR Bundle"}
-                  {tab === "clinical" && clinicalData && <span className="dot" />}
-                  {tab === "fhir"     && fhirBundle   && <span className="dot" />}
+                  {label}
+                  {dot && <span className="dot" />}
                 </button>
               ))}
             </div>
+
             <div className="tab-content">
               {activeTab === "transcript" && (
-                <TranscriptPanel transcript={transcript}
+                <TranscriptPanel
+                  transcript={transcript}
                   loading={phase === "processing" && !transcript}
-                  apiKey={apiKey} languageCode={patientInfo.language?.code} />
+                  apiKey={apiKey}
+                  languageCode={patientInfo.language?.code}
+                />
+              )}
+              {activeTab === "soap" && (
+                clinicalData
+                  ? (
+                    <SOAPPanel
+                      data={clinicalData}
+                      patientInfo={patientInfo}
+                      sessionId={sessionId}
+                      userEmail={user.email}
+                    />
+                  )
+                  : <div className="loading-state"><div className="pulse-ring" /><p>Building SOAP note...</p></div>
               )}
               {activeTab === "clinical" && (
                 <div className="clinical-panel">
-                  {clinicalData ? <ClinicalView data={clinicalData} /> : (
-                    <div className="loading-state">
-                      <div className="pulse-ring" />
-                      <p>Extracting clinical entities...</p>
-                    </div>
-                  )}
+                  {clinicalData
+                    ? <ClinicalView data={clinicalData} />
+                    : <div className="loading-state"><div className="pulse-ring" /><p>Extracting clinical entities...</p></div>}
                 </div>
               )}
               {activeTab === "fhir" && (
@@ -205,7 +228,6 @@ export default function App() {
           </div>
         )}
 
-        {/* Per-patient history */}
         {patientInfo.patientId.trim().length > 0 && (
           <PatientSessionHistory
             patientId={patientInfo.patientId.trim()}
@@ -218,7 +240,7 @@ export default function App() {
   );
 }
 
-// ── ClinicalView ─────────────────────────────────────────────────────────────
+// ── ClinicalView ──────────────────────────────────────────────────────────────
 function ClinicalView({ data }) {
   const sections = [
     { key: "chief_complaint", label: "Chief Complaint", icon: "🗣️" },
@@ -227,8 +249,11 @@ function ClinicalView({ data }) {
     { key: "diagnosis",       label: "Diagnosis",       icon: "🔬", isList: true },
     { key: "medications",     label: "Medications",     icon: "💊", isList: true },
     { key: "lab_orders",      label: "Lab Orders",      icon: "🧪", isList: true },
+    { key: "comorbidities",   label: "Comorbidities",   icon: "📌", isList: true },
+    { key: "allergies",       label: "Allergies",       icon: "🚫", isList: true },
     { key: "follow_up",       label: "Follow Up",       icon: "📅" },
   ];
+
   return (
     <div className="clinical-view">
       {sections.map(({ key, label, icon, isList, isObject }) => {

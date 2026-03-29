@@ -1,60 +1,23 @@
 import { useState } from "react";
-
-const GROQ_BASE = "https://api.groq.com/openai/v1";
+import { translateTranscript } from "../services/groq";
 
 export default function TranscriptPanel({ transcript, loading, apiKey, languageCode }) {
-  const [translated, setTranslated] = useState(null);
+  const [translated, setTranslated]   = useState(null);
   const [translating, setTranslating] = useState(false);
-  const [transError, setTransError] = useState(null);
+  const [transError, setTransError]   = useState(null);
 
-  // Show translate button only when language is not English
   const isEnglish = !languageCode || languageCode === "en";
 
   const handleTranslate = async () => {
-    setTranslating(true);
-    setTransError(null);
+    setTranslating(true); setTransError(null);
     try {
-      const response = await fetch(`${GROQ_BASE}/chat/completions`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          model: "qwen/qwen3-32b",
-          messages: [
-            {
-              role: "system",
-              content:
-                "You are a medical translator. Translate the following doctor-patient conversation transcript to English. Preserve all medical terms accurately. Return only the translated text, no explanation, no <think> tags.",
-            },
-            { role: "user", content: transcript },
-          ],
-          max_tokens: 2000,
-          temperature: 0.1,
-        }),
-      });
-
-      if (!response.ok) {
-        const err = await response.json().catch(() => ({}));
-        throw new Error(err.error?.message || response.statusText);
-      }
-
-      const data = await response.json();
-      let text = data.choices[0]?.message?.content || "";
-      // Strip any <think> blocks Qwen3 might emit
-      text = text.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
-      setTranslated(text);
+      const result = await translateTranscript(transcript, apiKey);
+      setTranslated(result);
     } catch (err) {
       setTransError(err.message);
     } finally {
       setTranslating(false);
     }
-  };
-
-  const handleReset = () => {
-    setTranslated(null);
-    setTransError(null);
   };
 
   if (loading) {
@@ -67,7 +30,7 @@ export default function TranscriptPanel({ transcript, loading, apiKey, languageC
   }
 
   const displayText = translated || transcript;
-  const words = displayText.trim().split(/\s+/).filter(Boolean).length;
+  const words = displayText?.trim().split(/\s+/).filter(Boolean).length || 0;
 
   return (
     <div className="transcript-panel">
@@ -78,16 +41,12 @@ export default function TranscriptPanel({ transcript, loading, apiKey, languageC
         <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
           <span className="word-count">{words} words</span>
           {!isEnglish && !translated && (
-            <button
-              className="translate-btn"
-              onClick={handleTranslate}
-              disabled={translating}
-            >
+            <button className="translate-btn" onClick={handleTranslate} disabled={translating}>
               {translating ? "⏳ Translating..." : "🌐 Translate to English"}
             </button>
           )}
           {translated && (
-            <button className="translate-btn translate-btn-reset" onClick={handleReset}>
+            <button className="translate-btn translate-btn-reset" onClick={() => { setTranslated(null); setTransError(null); }}>
               ↺ Show Original
             </button>
           )}

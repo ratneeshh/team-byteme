@@ -46,7 +46,7 @@ export default function LinkHospital({ user, onClose }) {
         doctor_id: user.id,
         hospital_id: hospital.id,
         doctor_email: user.email,
-      }, { onConflict: "doctor_id,hospital_id" });
+      }, { onConflict: "doctor_id" });
 
     if (lErr) { setError(lErr.message); setLoading(false); return; }
 
